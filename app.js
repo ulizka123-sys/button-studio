@@ -43,6 +43,7 @@ async function signPath(p) {
 }
 
 async function loadDesigns() {
+  document.getElementById('app-error').classList.add('hidden');
   const res = await fetch(URL_BASE + '/rest/v1/designs?select=*&order=created_at.desc', { headers: headers() });
   const data = await res.json();
   if (!res.ok) {
@@ -71,26 +72,29 @@ function render() {
 
 document.getElementById('search-input').oninput = render;
 document.getElementById('sort-select').onchange = render;
-const modal = document.getElementById('add-modal');
+                 const modal = document.getElementById('add-modal');
 document.getElementById('open-add-modal').onclick = () => { document.getElementById('add-design-form').reset(); document.getElementById('preview-wrap').classList.add('hidden'); document.getElementById('upload-error').classList.add('hidden'); modal.classList.remove('hidden'); };
 document.getElementById('close-add-modal').onclick = () => modal.classList.add('hidden');
 document.getElementById('design-file').onchange = (e) => {
-  const f = e.target.files[0];
+  const f = e.target.files.item(0);
   if (f) { document.getElementById('file-preview').src = URL.createObjectURL(f); document.getElementById('preview-wrap').classList.remove('hidden'); }
 };
 
 document.getElementById('add-design-form').onsubmit = async (e) => {
   e.preventDefault();
-  const f = document.getElementById('design-file').files[0];
+  const f = document.getElementById('design-file').files.item(0);
   if (!f || !session?.user) return;
   const btn = document.getElementById('save-design-btn');
+  document.getElementById('upload-error').classList.add('hidden');
   btn.disabled = true; btn.textContent = 'Загрузка...';
-  const path = `${session.user.id}/${Date.now()}_orig.${f.name.split('.').pop() || 'png'}`;
+  const ext = (f.name.split('.').pop() || 'png').toLowerCase();
+  const path = `${session.user.id}/${Date.now()}_orig.${ext}`;
   try {
     const upRes = await fetch(URL_BASE + '/storage/v1/object/button-designs/' + path, {
-      method: 'POST', headers: headers({ 'Content-Type': f.type || 'image/png' }), body: f
+      method: 'POST', headers: headers({ 'Content-Type': f.type || 'image/jpeg' }), body: f
     });
-    if (!upRes.ok) throw new Error('Ошибка загрузки фото');
+    if (!upRes.ok) { const uErr = await upRes.json(); throw new Error(uErr.message || 'Ошибка загрузки фото'); }
+
     const dbRes = await fetch(URL_BASE + '/rest/v1/designs', {
       method: 'POST', headers: headers({ 'Content-Type': 'application/json', 'Prefer': 'return=representation' }),
       body: JSON.stringify({ user_id: session.user.id, name: document.getElementById('design-name').value.trim(), description: document.getElementById('design-desc').value.trim() || null, original_path: path, status: 'not_printed', printed_total: 0, stock_quantity: 0 })
@@ -100,10 +104,11 @@ document.getElementById('add-design-form').onsubmit = async (e) => {
       await fetch(URL_BASE + '/storage/v1/object/button-designs/' + path, { method: 'DELETE', headers: headers() });
       throw new Error(inserted.message || JSON.stringify(inserted));
     }
+    const created = Array.isArray(inserted) ? inserted.at(0) : inserted;
     modal.classList.add('hidden');
     await loadDesigns();
-    if (inserted[0]?.id) openEditor(inserted[0].id);
-  } catch (err) { showErr('upload-error', err.message); }
+    if (created?.id) openEditor(created.id);
+  } catch (err) { showErr('upload-error', err.message || 'Ошибка соединения'); }
   finally { btn.disabled = false; btn.textContent = 'Сохранить и открыть редактор'; }
 };
 
@@ -114,6 +119,7 @@ window.openEditor = async (id) => {
   editingDesign = allDesigns.find(d => d.id === id);
   if (!editingDesign) return;
   document.getElementById('edit-title').textContent = editingDesign.name;
+  document.getElementById('edit-error').classList.add('hidden');
   document.getElementById('edit-modal').classList.remove('hidden');
   const origUrl = await signPath(editingDesign.original_path);
   const img = new Image();
@@ -136,12 +142,12 @@ function drawEditor() {
   ctx.save(); ctx.translate(130 + edState.x, 130 + edState.y); ctx.scale(edState.scale, edState.scale);
   ctx.drawImage(editImg, -editImg.width / 2, -editImg.height / 2); ctx.restore();
   ctx.save(); ctx.fillStyle = 'rgba(15,23,42,0.45)'; ctx.beginPath(); ctx.rect(0, 0, 260, 260); ctx.arc(130, 130, 115, 0, Math.PI * 2, true); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(130, 130, 115, 0, Math.PI * 2); ctx.stroke();
-  ctx.setLineDash([]); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(130, 130, 91.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash(new Array(6, 4)); ctx.beginPath(); ctx.arc(130, 130, 115, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash(new Array()); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(130, 130, 91.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
 }
 
 let drag = false, sx = 0, sy = 0;
-const pt = (e) => e.touches ? e.touches[0] : e;
+const pt = (e) => e.touches ? e.touches.item(0) : e;
 canvas.onmousedown = canvas.ontouchstart = (e) => { drag = true; const p = pt(e); sx = p.clientX - edState.x; sy = p.clientY - edState.y; };
 window.onmousemove = window.ontouchmove = (e) => { if (!drag) return; const p = pt(e); edState.x = p.clientX - sx; edState.y = p.clientY - sy; drawEditor(); };
 window.onmouseup = window.ontouchend = () => { drag = false; };
@@ -175,4 +181,4 @@ document.getElementById('save-edit-btn').onclick = async () => {
   finally { btn.disabled = false; btn.textContent = 'Сохранить макет'; }
 };
 updateUI();
-    
+       
