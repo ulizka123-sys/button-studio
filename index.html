@@ -8,12 +8,12 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #f5f5f4; color: #1e293b; padding-bottom: 90px; }
     .hidden { display: none !important; }
-    .card { background: #fff; border: 1px solid #e7e5e4; border-radius: 16px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-    .btn { background: #059669; color: #fff; border: none; border-radius: 12px; padding: 12px 16px; font-size: 14px; font-weight: 600; width: 100%; cursor: pointer; }
+    .card { background: #fff; border: 1px solid #e7e5e4; border-radius: 16px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+    .btn { background: #059669; color: #fff; border: none; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 600; width: 100%; cursor: pointer; }
     .btn:disabled { opacity: 0.6; }
-    .input { width: 100%; padding: 11px 14px; border: 1px solid #d6d3d1; border-radius: 12px; font-size: 14px; margin-bottom: 10px; background: #fff; }
+    .input { width: 100%; padding: 12px 14px; border: 1px solid #d6d3d1; border-radius: 12px; font-size: 14px; margin-bottom: 10px; background: #fff; }
     .err { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 12px; padding: 10px; border-radius: 12px; margin-bottom: 12px; word-break: break-word; }
-    .badge-35 { width: 44px; height: 44px; border-radius: 50%; background: #d1fae5; color: #047857; display: flex; align-items: center; justify-content: center; font-weight: 700; margin: 0 auto 10px; }
+    .badge-35 { width: 46px; height: 46px; border-radius: 50%; background: #d1fae5; color: #047857; display: flex; align-items: center; justify-content: center; font-weight: 700; margin: 0 auto 10px; font-size: 16px; }
     header { background: #fff; border-bottom: 1px solid #e7e5e4; padding: 12px 16px; position: sticky; top: 0; z-index: 10; }
     .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .filters { display: flex; gap: 8px; }
@@ -29,12 +29,9 @@
     .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: flex-end; z-index: 20; }
     .modal-box { background: #fff; width: 100%; border-radius: 20px 20px 0 0; padding: 20px; max-height: 90vh; overflow-y: auto; }
   </style>
-  <script src="https://unpkg.com"></script>
 </head>
 <body>
-  <div id="loader" style="padding: 40px; text-align: center; color: #64748b; font-size: 14px;">Подключение к базе...</div>
-
-  <div id="auth-screen" class="hidden" style="padding: 24px 16px; max-width: 380px; margin: 40px auto;">
+  <div id="auth-screen" style="padding: 24px 16px; max-width: 380px; margin: 40px auto;">
     <div class="card">
       <div class="badge-35">35</div>
       <h2 style="text-align:center; margin:0 0 4px; font-size:18px;">Button Studio</h2>
@@ -47,7 +44,7 @@
       </form>
     </div>
   </div>
-    <div id="app-screen" class="hidden">
+  <div id="app-screen" class="hidden">
     <header>
       <div class="top-bar">
         <div style="display:flex; align-items:center; gap:8px; font-weight:700;">
@@ -90,30 +87,22 @@
   </div>
 
   <script>
-    const fmtErr = (e) => !e ? 'Ошибка' : (typeof e === 'string' ? e : (e.message || JSON.stringify(e)));
+    const URL_BASE = 'https://gkssqolsdmhapljiqwll.supabase.co';
+    const API_KEY = 'sb_publishable_xcERzuAvwWSSI329kgZzdg_wv-cyRNC';
     const stMap = { draft: 'Черновик', ready: 'Готов к печати', printed: 'Напечатан' };
-    let sb = null, currentUser = null, allDesigns = [];
+    let session = JSON.parse(localStorage.getItem('bs_session') || 'null');
+    let allDesigns = [];
 
     function showErr(id, msg) { const el = document.getElementById(id); el.textContent = msg; el.classList.remove('hidden'); }
-
-    async function init() {
-      if (!window.supabase) {
-        document.getElementById('loader').innerHTML = 'Не удалось загрузить библиотеку базы из-за медленного интернета. Обновите страницу.';
-        return;
-      }
-      sb = window.supabase.createClient('https://gkssqolsdmhapljiqwll.supabase.co', 'sb_publishable_xcERzuAvwWSSI329kgZzdg_wv-cyRNC');
-      const { data: { session }, error } = await sb.auth.getSession();
-      document.getElementById('loader').classList.add('hidden');
-      if (error) { document.getElementById('auth-screen').classList.remove('hidden'); return showErr('auth-error', fmtErr(error)); }
-      onAuth(session);
-      sb.auth.onAuthStateChange((_ev, s) => onAuth(s));
+    function headers(extra = {}) {
+      return Object.assign({ 'apikey': API_KEY, 'Authorization': 'Bearer ' + (session?.access_token || API_KEY) }, extra);
     }
 
-    function onAuth(session) {
-      currentUser = session?.user || null;
-      document.getElementById('auth-screen').classList.toggle('hidden', !!currentUser);
-      document.getElementById('app-screen').classList.toggle('hidden', !currentUser);
-      if (currentUser) loadDesigns();
+    function updateUI() {
+      const logged = !!(session && session.access_token && session.user);
+      document.getElementById('auth-screen').classList.toggle('hidden', logged);
+      document.getElementById('app-screen').classList.toggle('hidden', !logged);
+      if (logged) loadDesigns();
     }
 
     document.getElementById('login-form').onsubmit = async (e) => {
@@ -121,23 +110,53 @@
       const btn = document.getElementById('login-btn');
       document.getElementById('auth-error').classList.add('hidden');
       btn.disabled = true; btn.textContent = 'Вход...';
-      const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: password.value });
-      btn.disabled = false; btn.textContent = 'Войти';
-      if (error) showErr('auth-error', fmtErr(error));
+      try {
+        const res = await fetch(URL_BASE + '/auth/v1/token?grant_type=password', {
+          method: 'POST',
+          headers: { 'apikey': API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error_description || data.msg || JSON.stringify(data));
+        session = data;
+        localStorage.setItem('bs_session', JSON.stringify(session));
+        updateUI();
+      } catch (err) {
+        showErr('auth-error', err.message || 'Ошибка входа');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Войти';
+      }
     };
 
-    document.getElementById('logout-btn').onclick = () => sb.auth.signOut();
+    document.getElementById('logout-btn').onclick = () => {
+      session = null; localStorage.removeItem('bs_session'); updateUI();
+    };
 
     async function loadDesigns() {
-      const { data, error } = await sb.from('designs').select('*').order('created_at', { ascending: false });
-      if (error) return showErr('app-error', fmtErr(error));
-      allDesigns = await Promise.all((data || []).map(async (d) => {
-        const p = d.preview_path || d.original_path;
-        let thumbUrl = '';
-        if (p) { const { data: s } = await sb.storage.from('button-designs').createSignedUrl(p, 3600); thumbUrl = s?.signedUrl || ''; }
-        return { ...d, thumbUrl };
-      }));
-      render();
+      document.getElementById('app-error').classList.add('hidden');
+      try {
+        const res = await fetch(URL_BASE + '/rest/v1/designs?select=*&order=created_at.desc', { headers: headers() });
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 401) { session = null; localStorage.removeItem('bs_session'); return updateUI(); }
+          throw new Error(data.message || JSON.stringify(data));
+        }
+        allDesigns = await Promise.all((data || []).map(async (d) => {
+          const p = d.preview_path || d.original_path;
+          let thumbUrl = '';
+          if (p) {
+            const r = await fetch(URL_BASE + '/storage/v1/object/sign/button-designs/' + p, {
+              method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ expiresIn: 3600 })
+            });
+            const s = await r.json();
+            if (s.signedURL) thumbUrl = URL_BASE + '/storage/v1' + s.signedURL;
+          }
+          return { ...d, thumbUrl };
+        }));
+        render();
+      } catch (err) {
+        showErr('app-error', 'Ошибка загрузки: ' + (err.message || err));
+      }
     }
 
     function render() {
@@ -161,7 +180,7 @@
     document.getElementById('sort-select').onchange = render;
 
     const modal = document.getElementById('add-modal');
-    document.getElementById('open-add-modal').onclick = () => { document.getElementById('add-design-form').reset(); document.getElementById('preview-wrap').classList.add('hidden'); modal.classList.remove('hidden'); };
+    document.getElementById('open-add-modal').onclick = () => { document.getElementById('add-design-form').reset(); document.getElementById('preview-wrap').classList.add('hidden'); document.getElementById('upload-error').classList.add('hidden'); modal.classList.remove('hidden'); };
     document.getElementById('close-add-modal').onclick = () => modal.classList.add('hidden');
     document.getElementById('design-file').onchange = (e) => {
       const f = e.target.files[0];
@@ -171,17 +190,41 @@
     document.getElementById('add-design-form').onsubmit = async (e) => {
       e.preventDefault();
       const f = document.getElementById('design-file').files[0];
-      if (!f || !currentUser) return;
+      if (!f || !session?.user) return;
       const btn = document.getElementById('save-design-btn');
+      document.getElementById('upload-error').classList.add('hidden');
       btn.disabled = true; btn.textContent = 'Сохранение...';
-      const path = `${currentUser.id}/${Date.now()}_orig.${f.name.split('.').pop() || 'png'}`;
-      const { error: upErr } = await sb.storage.from('button-designs').upload(path, f);
-      if (upErr) { btn.disabled = false; btn.textContent = 'Сохранить'; return showErr('upload-error', fmtErr(upErr)); }
-      const { error: dbErr } = await sb.from('designs').insert({ user_id: currentUser.id, name: document.getElementById('design-name').value.trim(), description: document.getElementById('design-desc').value.trim() || null, original_path: path, status: 'draft', printed_total: 0, stock_quantity: 0 });
-      if (dbErr) { await sb.storage.from('button-designs').remove([path]); btn.disabled = false; btn.textContent = 'Сохранить'; return showErr('upload-error', fmtErr(dbErr)); }
-      btn.disabled = false; btn.textContent = 'Сохранить'; modal.classList.add('hidden'); loadDesigns();
+      const path = `${session.user.id}/${Date.now()}_orig.${f.name.split('.').pop() || 'png'}`;
+      try {
+        const upRes = await fetch(URL_BASE + '/storage/v1/object/button-designs/' + path, {
+          method: 'POST', headers: headers({ 'Content-Type': f.type || 'image/png' }), body: f
+        });
+        if (!upRes.ok) { const uErr = await upRes.json(); throw new Error(uErr.message || JSON.stringify(uErr)); }
+
+        const dbRes = await fetch(URL_BASE + '/rest/v1/designs', {
+          method: 'POST',
+          headers: headers({ 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }),
+          body: JSON.stringify({
+            user_id: session.user.id,
+            name: document.getElementById('design-name').value.trim(),
+            description: document.getElementById('design-desc').value.trim() || null,
+            original_path: path, status: 'draft', printed_total: 0, stock_quantity: 0
+          })
+        });
+        if (!dbRes.ok) {
+          await fetch(URL_BASE + '/storage/v1/object/button-designs/' + path, { method: 'DELETE', headers: headers() });
+          const dErr = await dbRes.json();
+          throw new Error(dErr.message || JSON.stringify(dErr));
+        }
+        modal.classList.add('hidden');
+        loadDesigns();
+      } catch (err) {
+        showErr('upload-error', err.message || 'Ошибка сохранения');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Сохранить';
+      }
     };
-    init();
+    updateUI();
   </script>
 </body>
 </html>
