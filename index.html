@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Button Studio</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://jsdelivr.net"></script>
+</head>
+<body class="bg-stone-100 text-slate-800 min-h-screen antialiased">
+
+  <div id="loader" class="fixed inset-0 bg-stone-100 flex items-center justify-center z-50">
+    <p class="text-sm text-slate-500">Загрузка Button Studio...</p>
+  </div>
+
+  <!-- ВХОД -->
+  <div id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl border border-stone-200 p-6 shadow-sm">
+      <div class="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto mb-3 font-bold text-lg">35</div>
+      <h1 class="text-lg font-bold text-center mb-1">Button Studio</h1>
+      <p class="text-xs text-slate-500 text-center mb-5">Вход в рабочую студию</p>
+      <div id="auth-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl mb-4 break-words"></div>
+      <form id="login-form" class="space-y-3">
+        <input type="email" id="email" required placeholder="Email" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+        <input type="password" id="password" required placeholder="Пароль" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+        <button type="submit" id="login-btn" class="w-full bg-emerald-600 text-white font-medium py-3 rounded-xl text-sm">Войти</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- БИБЛИОТЕКА -->
+  <div id="app-screen" class="hidden pb-24">
+    <header class="bg-white border-b border-stone-200 sticky top-0 z-30 px-4 py-3">
+      <div class="flex items-center justify-between max-w-2xl mx-auto">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">35</span>
+          <h1 class="font-bold text-base">Button Studio</h1>
+        </div>
+        <button id="logout-btn" class="text-xs text-slate-500 px-2 py-1">Выйти</button>
+      </div>
+      <div class="max-w-2xl mx-auto mt-3 flex gap-2">
+        <input type="search" id="search-input" placeholder="Поиск по названию..." class="flex-1 bg-stone-100 px-3.5 py-2 rounded-xl text-sm" />
+        <select id="sort-select" class="bg-stone-100 px-2.5 py-2 rounded-xl text-xs text-slate-700">
+          <option value="newest">Новые</option>
+          <option value="name">По имени</option>
+          <option value="stock">По остатку</option>
+        </select>
+      </div>
+    </header>
+
+    <div id="app-error" class="hidden max-w-2xl mx-auto m-4 bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl"></div>
+
+    <main class="max-w-2xl mx-auto p-4">
+      <div id="empty-state" class="hidden text-center py-16 text-sm text-slate-400">Пока нет дизайнов. Нажмите «+ Добавить»</div>
+      <div id="designs-grid" class="grid grid-cols-2 gap-3"></div>
+    </main>
+
+    <div class="fixed bottom-5 inset-x-0 flex justify-center z-30 px-4">
+      <button id="open-add-modal" class="bg-emerald-600 text-white font-medium px-6 py-3.5 rounded-full shadow-lg text-sm">+ Добавить дизайн</button>
+    </div>
+  </div>
+    <!-- МОДАЛКА ДОБАВЛЕНИЯ -->
+  <div id="add-modal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-2xl p-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="font-bold text-base">Новый дизайн</h2>
+        <button id="close-add-modal" class="text-slate-400 text-2xl leading-none">&times;</button>
+      </div>
+      <div id="upload-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl mb-3"></div>
+      <form id="add-design-form" class="space-y-3">
+        <input type="file" id="design-file" accept="image/*" required class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-emerald-50 file:text-emerald-700" />
+        <div id="preview-wrap" class="hidden flex justify-center">
+          <img id="file-preview" class="w-24 h-24 rounded-full object-cover border-2 border-emerald-500" />
+        </div>
+        <input type="text" id="design-name" required placeholder="Название дизайна *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+        <textarea id="design-desc" rows="2" placeholder="Описание (необязательно)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"></textarea>
+        <button type="submit" id="save-design-btn" class="w-full bg-emerald-600 text-white font-medium py-3 rounded-xl text-sm">Сохранить</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const sb = window.supabase.createClient('https://gkssqolsdmhapljiqwll.supabase.co', 'sb_publishable_xcERzuAvwWSSI329kgZzdg_wv-cyRNC');
+    let currentUser = null, allDesigns = [];
+    const fmtErr = (e) => !e ? 'Ошибка' : (typeof e === 'string' ? e : (e.message || JSON.stringify(e)));
+    const stMap = { draft: ['Черновик', 'bg-stone-100 text-stone-600'], ready: ['Готов', 'bg-blue-50 text-blue-700'], printed: ['Напечатан', 'bg-emerald-50 text-emerald-700'] };
+
+    async function init() {
+      const { data: { session }, error } = await sb.auth.getSession();
+      document.getElementById('loader').classList.add('hidden');
+      if (error) { document.getElementById('auth-screen').classList.remove('hidden'); showErr('auth-error', fmtErr(error)); return; }
+      onAuth(session);
+      sb.auth.onAuthStateChange((_ev, s) => onAuth(s));
+    }
+
+    function onAuth(session) {
+      currentUser = session?.user || null;
+      document.getElementById('auth-screen').classList.toggle('hidden', !!currentUser);
+      document.getElementById('app-screen').classList.toggle('hidden', !currentUser);
+      if (currentUser) loadDesigns();
+    }
+
+    function showErr(id, msg) { const el = document.getElementById(id); el.textContent = msg; el.classList.remove('hidden'); }
+
+    document.getElementById('login-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('login-btn');
+      document.getElementById('auth-error').classList.add('hidden');
+      btn.disabled = true; btn.textContent = 'Вход...';
+      const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: password.value });
+      btn.disabled = false; btn.textContent = 'Войти';
+      if (error) showErr('auth-error', fmtErr(error));
+    };
+
+    document.getElementById('logout-btn').onclick = () => sb.auth.signOut();
+
+    async function loadDesigns() {
+      const { data, error } = await sb.from('designs').select('*').order('created_at', { ascending: false });
+      if (error) return showErr('app-error', fmtErr(error));
+      allDesigns = await Promise.all((data || []).map(async (d) => {
+        const p = d.preview_path || d.original_path;
+        let thumbUrl = '';
+        if (p) { const { data: s } = await sb.storage.from('button-designs').createSignedUrl(p, 3600); thumbUrl = s?.signedUrl || ''; }
+        return { ...d, thumbUrl };
+      }));
+      render();
+    }
+
+    function render() {
+      const q = document.getElementById('search-input').value.toLowerCase().trim();
+      const sort = document.getElementById('sort-select').value;
+      let list = allDesigns.filter(d => (d.name || '').toLowerCase().includes(q));
+      if (sort === 'name') list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      if (sort === 'stock') list.sort((a, b) => (b.stock_quantity || 0) - (a.stock_quantity || 0));
+      const grid = document.getElementById('designs-grid');
+      document.getElementById('empty-state').classList.toggle('hidden', list.length > 0);
+      grid.innerHTML = list.map(d => {
+        const [stTxt, stCls] = stMap[d.status] || stMap.draft;
+        return `<div class="bg-white rounded-2xl border border-stone-200 p-3 flex flex-col items-center text-center shadow-sm">
+          <div class="w-24 h-24 rounded-full bg-stone-100 overflow-hidden mb-2 flex items-center justify-center">
+            ${d.thumbUrl ? `<img src="${d.thumbUrl}" class="w-full h-full object-cover" />` : `<span class="text-xs text-slate-400">Фото</span>`}
+          </div>
+          <h3 class="font-semibold text-sm line-clamp-1 w-full mb-1">${d.name}</h3>
+          <span class="text-[10px] px-2 py-0.5 rounded-full mb-2 ${stCls}">${stTxt}</span>
+          <div class="w-full pt-2 border-t border-stone-100 flex justify-between text-[11px] text-slate-500">
+            <span>Напеч: <b>${d.printed_total || 0}</b></span><span>Остаток: <b class="text-emerald-700">${d.stock_quantity || 0}</b></span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    document.getElementById('search-input').oninput = render;
+    document.getElementById('sort-select').onchange = render;
+
+    const modal = document.getElementById('add-modal');
+    document.getElementById('open-add-modal').onclick = () => { document.getElementById('add-design-form').reset(); document.getElementById('preview-wrap').classList.add('hidden'); modal.classList.remove('hidden'); };
+    document.getElementById('close-add-modal').onclick = () => modal.classList.add('hidden');
+    document.getElementById('design-file').onchange = (e) => {
+      const f = e.target.files[0];
+      if (f) { document.getElementById('file-preview').src = URL.createObjectURL(f); document.getElementById('preview-wrap').classList.remove('hidden'); }
+    };
+
+    document.getElementById('add-design-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = document.getElementById('design-file').files[0];
+      if (!f || !currentUser) return;
+      const btn = document.getElementById('save-design-btn');
+      btn.disabled = true; btn.textContent = 'Сохранение...';
+      const path = `${currentUser.id}/${Date.now()}_orig.${f.name.split('.').pop() || 'png'}`;
+      const { error: upErr } = await sb.storage.from('button-designs').upload(path, f);
+      if (upErr) { btn.disabled = false; btn.textContent = 'Сохранить'; return showErr('upload-error', fmtErr(upErr)); }
+      const { error: dbErr } = await sb.from('designs').insert({ user_id: currentUser.id, name: document.getElementById('design-name').value.trim(), description: document.getElementById('design-desc').value.trim() || null, original_path: path, status: 'draft', printed_total: 0, stock_quantity: 0 });
+      if (dbErr) { await sb.storage.from('button-designs').remove([path]); btn.disabled = false; btn.textContent = 'Сохранить'; return showErr('upload-error', fmtErr(dbErr)); }
+      btn.disabled = false; btn.textContent = 'Сохранить'; modal.classList.add('hidden'); loadDesigns();
+    };
+    init();
+  </script>
+</body>
+</html>
