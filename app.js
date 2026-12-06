@@ -477,7 +477,7 @@ async function buildA4PdfFromCanvases(pages) {
   let offset = 0;
   const pushStr = (s) => { const b = enc.encode(s); chunks.push(b); offset += b.length; };
   const pushBin = (b) => { chunks.push(b); offset += b.length; };
-  const xref =;
+    const xref = new Array();
   const objStart = () => { xref.push(offset); };
 
   pushStr('%PDF-1.4\n');
