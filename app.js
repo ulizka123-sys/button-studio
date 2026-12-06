@@ -117,48 +117,58 @@ function renderDesigns() {
 }
 
 async function handleCreateDesign(e) {
+async function handleCreateDesign(e) {
   e.preventDefault();
   showErr('upload-error', '');
-  const file = $('design-file').files.item(0);
-  const name = $('design-name').value.trim();
-  if (!file || !name) return;
+  const files = Array.from($('design-file').files || []).slice(0, 10);
+  if (!files.length) return;
 
   const btn = $('save-design-btn');
   btn.disabled = true;
-  btn.textContent = 'Загрузка...';
   try {
     const uid = session.user.id;
-    const ext = file.name.split('.').at(-1) || 'png';
-    const origPath = `${uid}/orig_${Date.now()}.${ext}`;
-    await uploadBlob(origPath, file, file.type || 'image/png');
+    let lastId = null;
+    for (let i = 0; i < files.length; i++) {
+      const file = files.at(i);
+      btn.textContent = `Загрузка ${i + 1} из ${files.length}...`;
+      const ext = file.name.split('.').at(-1) || 'png';
+      const origPath = `${uid}/orig_${Date.now()}_${i}.${ext}`;
+      await uploadBlob(origPath, file, file.type || 'image/png');
 
-    const created = await sbFetch('/rest/v1/designs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
-      body: JSON.stringify({
-        user_id: uid,
-        name,
-        description: $('design-desc').value.trim() || null,
-        original_path: origPath,
-        status: 'not_printed',
-        printed_total: 0,
-        stock_quantity: 0,
-        composition: { scale: 1, x: 0, y: 0, upscale: 2 }
-      })
-    });
+      const fallbackName = file.name.replace(/\.[^.]+$/, '');
+      const name = (files.length === 1 && $('design-name').value.trim()) ? $('design-name').value.trim() : fallbackName;
+
+      const created = await sbFetch('/rest/v1/designs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+        body: JSON.stringify({
+          user_id: uid,
+          name,
+          description: $('design-desc').value.trim() || null,
+          original_path: origPath,
+          status: 'not_printed',
+          printed_total: 0,
+          stock_quantity: 0,
+          composition: { scale: 1, x: 0, y: 0, upscale: 2 }
+        })
+      });
+      const item = Array.isArray(created) ? created.at(0) : created;
+      if (item && item.id) lastId = item.id;
+    }
+
     $('add-modal').classList.add('hidden');
     $('add-design-form').reset();
     $('preview-wrap').classList.add('hidden');
     await loadDesigns();
-    const item = Array.isArray(created) ? created.at(0) : created;
-    if (item && item.id) openEditor(item.id);
+    if (files.length === 1 && lastId) openEditor(lastId);
   } catch (err) {
     showErr('upload-error', err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Сохранить и открыть редактор';
+    btn.textContent = 'Сохранить';
   }
 }
+
   async function openEditor(designId) {
   activeDesign = designs.find((d) => d.id === designId);
   if (!activeDesign) return;
@@ -168,6 +178,8 @@ async function handleCreateDesign(e) {
   editorState = { scale: c.scale || 1, x: c.x || 0, y: c.y || 0, upscale: c.upscale || 2, img: null };
 
   $('edit-title').textContent = activeDesign.name;
+      if ($('edit-name-input')) $('edit-name-input').value = activeDesign.name || '';
+    
   $('zoom-slider').value = editorState.scale;
   $('clear-cache-btn').classList.toggle('hidden', !activeDesign.preview_path);
   updateUpscaleBtn();
