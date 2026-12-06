@@ -237,6 +237,7 @@ function drawEditorCanvas() {
 }
 
 async function saveEditorPreview() {
+async function saveEditorPreview() {
   if (!activeDesign || !editorState.img) return;
   showErr('edit-error', '');
   const btn = $('save-edit-btn');
@@ -267,10 +268,12 @@ async function saveEditorPreview() {
     }
     await uploadBlob(prevPath, blob, 'image/jpeg');
 
+    const newName = ($('edit-name-input') && $('edit-name-input').value.trim()) || activeDesign.name;
     await sbFetch(`/rest/v1/designs?id=eq.${activeDesign.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        name: newName,
         preview_path: prevPath,
         composition: { scale: editorState.scale, x: editorState.x, y: editorState.y, upscale: mult },
         updated_at: new Date().toISOString()
@@ -285,6 +288,7 @@ async function saveEditorPreview() {
     btn.textContent = 'Сохранить макет';
   }
 }
+
 
 async function clearPreviewCache() {
   if (!activeDesign || !activeDesign.preview_path) return;
