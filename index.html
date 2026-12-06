@@ -12,7 +12,8 @@
     .btn { background: #059669; color: #fff; border: none; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 600; width: 100%; }
     .btn-sec { background: #f5f5f4; color: #334155; border: 1px solid #d6d3d1; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; flex: 1; }
     .btn-sec.active { background: #d1fae5; border-color: #059669; color: #047857; }
-    .input { width: 100%; padding: 12px 14px; border: 1px solid #d6d3d1; border-radius: 12px; font-size: 14px; margin-bottom: 10px; background: #fff; }
+    .btn-danger { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; }
+    .input { width: 100%; padding: 11px 14px; border: 1px solid #d6d3d1; border-radius: 12px; font-size: 14px; margin-bottom: 10px; background: #fff; }
     .err { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 12px; padding: 10px; border-radius: 12px; margin-bottom: 12px; word-break: break-word; }
     header { background: #fff; border-bottom: 1px solid #e7e5e4; padding: 12px 16px; position: sticky; top: 0; z-index: 10; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
@@ -22,10 +23,13 @@
     .st { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #f5f5f4; color: #57534e; margin: 4px 0 8px; }
     .st-printed { background: #d1fae5; color: #047857; }
     .meta { border-top: 1px solid #f5f5f4; padding-top: 8px; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
-    .fab { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #059669; color: #fff; border: none; padding: 14px 24px; border-radius: 99px; font-weight: 600; font-size: 14px; }
+    .fab-bar { position: fixed; bottom: 16px; left: 16px; right: 16px; display: flex; gap: 10px; z-index: 15; }
     .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: flex-end; z-index: 20; }
     .modal-box { background: #fff; width: 100%; border-radius: 20px 20px 0 0; padding: 18px; max-height: 94vh; overflow-y: auto; }
     .canvas-wrap { width: 260px; height: 260px; margin: 0 auto 12px; border-radius: 16px; overflow: hidden; touch-action: none; border: 1px solid #cbd5e1; }
+    .print-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f5f5f4; }
+    .qty-box { display: flex; align-items: center; gap: 6px; }
+    .qty-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid #d6d3d1; background: #f5f5f4; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -47,9 +51,14 @@
         <b>Button Studio</b>
         <button id="logout-btn" style="background:none; border:none; color:#64748b;">Выйти</button>
       </div>
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:6px;">
         <input type="search" id="search-input" class="input" style="margin:0; background:#f5f5f4; border:none;" placeholder="Поиск..." />
-        <select id="sort-select" style="border:none; background:#f5f5f4; border-radius:12px; padding:0 10px;">
+        <select id="status-filter" style="border:none; background:#f5f5f4; border-radius:12px; padding:0 8px; font-size:12px;">
+          <option value="all">Все</option>
+          <option value="not_printed">Не печатались</option>
+          <option value="printed">Напечатанные</option>
+        </select>
+        <select id="sort-select" style="border:none; background:#f5f5f4; border-radius:12px; padding:0 8px; font-size:12px;">
           <option value="newest">Новые</option>
           <option value="name">Имя</option>
           <option value="stock">Остаток</option>
