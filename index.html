@@ -65,10 +65,13 @@
         </select>
       </div>
     </header>
-    <div id="app-error" class="err hidden" style="margin:16px;"></div>
+        <div id="app-error" class="err hidden" style="margin:16px;"></div>
     <div id="empty-state" class="hidden" style="text-align:center; padding:60px 20px; color:#94a3b8;">Пока нет дизайнов</div>
     <div id="designs-grid" class="grid"></div>
-    <button id="open-add-modal" class="fab">+ Добавить дизайн</button>
+    <div class="fab-bar">
+      <button id="open-add-modal" class="btn" style="flex:1;">+ Дизайн</button>
+      <button id="open-print-modal" class="btn" style="flex:1; background:#0f172a;">🖨️ Лист A4</button>
+    </div>
   </div>
 
   <div id="add-modal" class="modal hidden">
@@ -101,12 +104,53 @@
       <div style="display:flex; gap:8px; margin-bottom:10px;">
         <button type="button" id="center-btn" class="btn-sec">По центру</button>
         <button type="button" id="upscale-btn" class="btn-sec">✨ Апскейл 2x</button>
+        <button type="button" id="clear-cache-btn" class="btn-danger hidden" title="Удалить превью из Storage">🗑️ Кэш</button>
       </div>
       <button type="button" id="save-edit-btn" class="btn">Сохранить макет</button>
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
+  <div id="print-modal" class="modal hidden">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+        <b>Сборка листа A4</b>
+        <button id="close-print-modal" style="background:none; border:none; font-size:24px;">&times;</button>
+      </div>
+      <div id="print-error" class="err hidden"></div>
+      <div style="display:flex; gap:6px; margin-bottom:8px;">
+        <select id="profile-select" class="input" style="margin:0; flex:1;"></select>
+        <button type="button" id="toggle-profile-cfg" class="btn-sec" style="flex:0 0 auto;">⚙️</button>
+      </div>
+      <div id="profile-cfg-box" class="hidden" style="background:#f8fafc; padding:10px; border-radius:12px; margin-bottom:10px; font-size:12px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:6px;">
+          <label>Диаметр мм<input type="number" id="cfg-diam" class="input" style="margin:2px 0 0; padding:6px;" value="44" /></label>
+          <label>Колонок<input type="number" id="cfg-cols" class="input" style="margin:2px 0 0; padding:6px;" value="4" /></label>
+          <label>Рядов<input type="number" id="cfg-rows" class="input" style="margin:2px 0 0; padding:6px;" value="5" /></label>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+          <label>Зазор X (мм)<input type="number" id="cfg-gapx" class="input" style="margin:2px 0 0; padding:6px;" value="5" /></label>
+          <label>Зазор Y (мм)<input type="number" id="cfg-gapy" class="input" style="margin:2px 0 0; padding:6px;" value="5" /></label>
+        </div>
+        <button type="button" id="save-profile-btn" class="btn-sec" style="width:100%;">Сохранить профиль в базу</button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:13px;">
+        <span>Заполнено: <b id="sheet-count">0</b> / <b id="sheet-cap">20</b> шт.</span>
+        <label class="btn-sec" style="flex:0 0 auto; cursor:pointer;">+ Файл с телефона<input type="file" id="temp-print-file" accept="image/*" multiple class="hidden" /></label>
+      </div>
+
+      <div style="display:flex; gap:6px; margin-bottom:8px;">
+        <button type="button" class="btn-sec active" data-pfilter="all">Все</button>
+        <button type="button" class="btn-sec" data-pfilter="not_printed">Не печ.</button>
+        <button type="button" class="btn-sec" data-pfilter="printed">Напеч.</button>
+      </div>
+
+      <div id="print-items-list" style="max-height:36vh; overflow-y:auto; margin-bottom:12px;"></div>
+      <button type="button" id="gen-pdf-btn" class="btn" style="margin-bottom:8px;">📄 Скачать PDF для печати</button>
+      <button type="button" id="confirm-print-btn" class="btn hidden" style="background:#0284c7;">✅ Подтвердить фактическую печать</button>
+    </div>
+  </div>
+
+  <script src="app.js?v=5"></script>
 </body>
-                                                                                               </html>
-                                                                                               
+</html>
