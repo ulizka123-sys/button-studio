@@ -133,23 +133,25 @@
         </div>
         <button type="button" id="save-profile-btn" class="btn-sec" style="width:100%;">Сохранить профиль в базу</button>
       </div>
-
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:13px;">
         <span>Заполнено: <b id="sheet-count">0</b> / <b id="sheet-cap">20</b> шт.</span>
         <label class="btn-sec" style="flex:0 0 auto; cursor:pointer;">+ Файл с телефона<input type="file" id="temp-print-file" accept="image/*" multiple class="hidden" /></label>
       </div>
-
       <div style="display:flex; gap:6px; margin-bottom:8px;">
         <button type="button" class="btn-sec active" data-pfilter="all">Все</button>
         <button type="button" class="btn-sec" data-pfilter="not_printed">Не печ.</button>
         <button type="button" class="btn-sec" data-pfilter="printed">Напеч.</button>
       </div>
+      <div id="print-items-list" style="max-height:36vh; overflow-y:auto; margin-bottom:12px;"></div>
       <div style="display:flex; gap:8px; margin-bottom:8px;">
         <button type="button" id="gen-pdf-btn" class="btn" style="flex:1;">📄 PDF (A4)</button>
         <button type="button" id="gen-jpg-btn" class="btn" style="flex:1; background:#334155;">🖼️ JPEG (300 DPI)</button>
       </div>
+      <button type="button" id="confirm-print-btn" class="btn hidden" style="background:#0284c7;">✅ Подтвердить фактическую печать</button>
+    </div>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=8"></script>
+
 </body>
 </html>
