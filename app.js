@@ -408,7 +408,7 @@ async function buildSheetCanvases() {
   const gapY = Number($('cfg-gapy').value) || 5;
   const perPage = cols * rows;
 
-  const pxPerMm = 300 / 25.4; // 300 DPI
+  const pxPerMm = 300 / 25.4;
   const pageW = Math.round(210 * pxPerMm);
   const pageH = Math.round(297 * pxPerMm);
   const dPx = diam * pxPerMm;
@@ -471,7 +471,6 @@ async function exportSheet(mode) {
     showErr('print-error', e.message);
   }
 }
-
 async function buildA4PdfFromCanvases(pages) {
   const enc = new TextEncoder();
   const chunks = [];
@@ -492,7 +491,7 @@ async function buildA4PdfFromCanvases(pages) {
     const pObj = 3 + i * 3;
     const cObj = pObj + 1;
     const iObj = pObj + 2;
-    const stream = `q 595.28 0 0 841.89 0 0 cm /Im0 Do Q`;
+    const stream = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
 
     objStart(); pushStr(`${pObj} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${iObj} 0 R >> >> /Contents ${cObj} 0 R >> endobj\n`);
     objStart(); pushStr(`${cObj} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\n`);
@@ -552,8 +551,7 @@ async function confirmActualPrint() {
   } finally {
     btn.disabled = false;
   }
-}
-
+  }
 window.addEventListener('DOMContentLoaded', () => {
   const saved = localStorage.getItem('bs_session');
   if (saved) {
@@ -626,4 +624,26 @@ window.addEventListener('DOMContentLoaded', () => {
 
   $('temp-print-file').addEventListener('change', (e) => {
     for (const f of e.target.files) {
-      
+      changePrintQty('tmp_' + Date.now() + Math.random(), 1, { name: f.name, url: URL.createObjectURL(f) });
+    }
+    e.target.value = '';
+  });
+
+  document.querySelectorAll('[data-pfilter]').forEach((btn) => btn.addEventListener('click', () => {
+    printFilter = btn.dataset.pfilter;
+    document.querySelectorAll('[data-pfilter]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderPrintList();
+  }));
+
+  $('gen-pdf-btn').addEventListener('click', () => exportSheet('pdf'));
+  $('gen-jpg-btn').addEventListener('click', () => exportSheet('jpg'));
+  $('confirm-print-btn').addEventListener('click', confirmActualPrint);
+
+  let drag = null;
+  const cv = $('editor-canvas');
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); drag = { sx: e.clientX - editorState.x, sy: e.clientY - editorState.y }; });
+  cv.addEventListener('pointermove', (e) => { if (!drag) return; editorState.x = e.clientX - drag.sx; editorState.y = e.clientY - drag.sy; drawEditorCanvas(); });
+  cv.addEventListener('pointerup', () => { drag = null; });
+});
+
+
