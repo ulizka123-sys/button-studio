@@ -308,7 +308,8 @@ async function openPrintModal() {
           horizontal_gap_mm: 5, vertical_gap_mm: 5
         })
       });
-      profiles = Array.isArray(def) ? def : [def];
+            profiles = Array.isArray(def) ? def : new Array(def);
+
     }
   }
   $('profile-select').innerHTML = profiles.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
