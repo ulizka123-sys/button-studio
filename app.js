@@ -1,4 +1,4 @@
-const URL_BASE = 'https://supabase.co';
+const URL_BASE = 'https://' + 'gkssqolsdmhapljiqwll.supabase.co';
 const API_KEY = 'sb_publishable_xcERzuAvwWSSI329kgZzdg_wv-cyRNC';
 const BUCKET = 'button-designs';
 
