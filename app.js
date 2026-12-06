@@ -553,14 +553,16 @@ async function confirmActualPrint() {
     btn.disabled = false;
   }
   }
+
 window.addEventListener('DOMContentLoaded', () => {
+  const bind = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
   const saved = localStorage.getItem('bs_session');
   if (saved) {
     try { session = JSON.parse(saved); showScreen(true); loadDesigns(); }
     catch (_) { localStorage.removeItem('bs_session'); }
   }
 
-  $('login-form').addEventListener('submit', async (e) => {
+  bind('login-form', 'submit', async (e) => {
     e.preventDefault();
     showErr('auth-error', '');
     try {
@@ -576,16 +578,16 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (err) { showErr('auth-error', err.message); }
   });
 
-  $('logout-btn').addEventListener('click', () => { session = null; localStorage.removeItem('bs_session'); showScreen(false); });
-  $('search-input').addEventListener('input', renderDesigns);
-  $('status-filter').addEventListener('change', renderDesigns);
-  $('sort-select').addEventListener('change', renderDesigns);
-  $('open-add-modal').addEventListener('click', () => $('add-modal').classList.remove('hidden'));
-  $('close-add-modal').addEventListener('click', () => $('add-modal').classList.add('hidden'));
-  $('close-edit-modal').addEventListener('click', () => $('edit-modal').classList.add('hidden'));
-  $('add-design-form').addEventListener('submit', handleCreateDesign);
+  bind('logout-btn', 'click', () => { session = null; localStorage.removeItem('bs_session'); showScreen(false); });
+  bind('search-input', 'input', renderDesigns);
+  bind('status-filter', 'change', renderDesigns);
+  bind('sort-select', 'change', renderDesigns);
+  bind('open-add-modal', 'click', () => $('add-modal').classList.remove('hidden'));
+  bind('close-add-modal', 'click', () => $('add-modal').classList.add('hidden'));
+  bind('close-edit-modal', 'click', () => $('edit-modal').classList.add('hidden'));
+  bind('add-design-form', 'submit', handleCreateDesign);
 
-  $('design-file').addEventListener('change', (e) => {
+  bind('design-file', 'change', (e) => {
     const f = e.target.files.item(0);
     if (!f) return;
     $('file-preview').src = URL.createObjectURL(f);
@@ -593,38 +595,20 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!$('design-name').value) $('design-name').value = f.name.replace(/\.[^.]+$/, '');
   });
 
-    const bind = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-
   bind('zoom-slider', 'input', (e) => { editorState.scale = parseFloat(e.target.value); drawEditorCanvas(); });
   bind('center-btn', 'click', () => { editorState.x = 0; editorState.y = 0; drawEditorCanvas(); });
   bind('upscale-btn', 'click', () => { editorState.upscale = editorState.upscale === 1 ? 2 : (editorState.upscale === 2 ? 4 : 1); updateUpscaleBtn(); });
   bind('save-edit-btn', 'click', saveEditorPreview);
   bind('clear-cache-btn', 'click', clearPreviewCache);
-
   bind('open-print-modal', 'click', openPrintModal);
   bind('close-print-modal', 'click', () => $('print-modal').classList.add('hidden'));
   bind('toggle-profile-cfg', 'click', () => $('profile-cfg-box').classList.toggle('hidden'));
   bind('profile-select', 'change', applyProfileToInputs);
   bind('cfg-cols', 'input', updateSheetCounter);
   bind('cfg-rows', 'input', updateSheetCounter);
-
-  bind('save-profile-btn', 'click', async () => {
-    const p = getCurrentProfile();
-    if (!p) return;
-    await sbFetch(`/rest/v1/print_profiles?id=eq.${p.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        image_diameter_mm: Number($('cfg-diam').value),
-        columns_count: Number($('cfg-cols').value),
-        rows_count: Number($('cfg-rows').value),
-        horizontal_gap_mm: Number($('cfg-gapx').value),
-        vertical_gap_mm: Number($('cfg-gapy').value)
-      })
-    });
-    profiles = [];
-    await openPrintModal();
-  });
+  bind('gen-pdf-btn', 'click', () => exportSheet('pdf'));
+  bind('gen-jpg-btn', 'click', () => exportSheet('jpg'));
+  bind('confirm-print-btn', 'click', confirmActualPrint);
 
   bind('temp-print-file', 'change', (e) => {
     for (const f of e.target.files) {
@@ -639,49 +623,11 @@ window.addEventListener('DOMContentLoaded', () => {
     renderPrintList();
   }));
 
-  bind('gen-pdf-btn', 'click', () => exportSheet('pdf'));
-  bind('gen-jpg-btn', 'click', () => exportSheet('jpg'));
-  bind('confirm-print-btn', 'click', confirmActualPrint);
-
-    const p = getCurrentProfile();
-    if (!p) return;
-    await sbFetch(`/rest/v1/print_profiles?id=eq.${p.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        image_diameter_mm: Number($('cfg-diam').value),
-        columns_count: Number($('cfg-cols').value),
-        rows_count: Number($('cfg-rows').value),
-        horizontal_gap_mm: Number($('cfg-gapx').value),
-        vertical_gap_mm: Number($('cfg-gapy').value)
-      })
-    });
-    profiles = [];
-    await openPrintModal();
-  });
-
-  $('temp-print-file').addEventListener('change', (e) => {
-    for (const f of e.target.files) {
-      changePrintQty('tmp_' + Date.now() + Math.random(), 1, { name: f.name, url: URL.createObjectURL(f) });
-    }
-    e.target.value = '';
-  });
-
-  document.querySelectorAll('[data-pfilter]').forEach((btn) => btn.addEventListener('click', () => {
-    printFilter = btn.dataset.pfilter;
-    document.querySelectorAll('[data-pfilter]').forEach((b) => b.classList.toggle('active', b === btn));
-    renderPrintList();
-  }));
-
-  $('gen-pdf-btn').addEventListener('click', () => exportSheet('pdf'));
-  $('gen-jpg-btn').addEventListener('click', () => exportSheet('jpg'));
-  $('confirm-print-btn').addEventListener('click', confirmActualPrint);
-
   let drag = null;
   const cv = $('editor-canvas');
-  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); drag = { sx: e.clientX - editorState.x, sy: e.clientY - editorState.y }; });
-  cv.addEventListener('pointermove', (e) => { if (!drag) return; editorState.x = e.clientX - drag.sx; editorState.y = e.clientY - drag.sy; drawEditorCanvas(); });
-  cv.addEventListener('pointerup', () => { drag = null; });
+  if (cv) {
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); drag = { sx: e.clientX - editorState.x, sy: e.clientY - editorState.y }; });
+    cv.addEventListener('pointermove', (e) => { if (!drag) return; editorState.x = e.clientX - drag.sx; editorState.y = e.clientY - drag.sy; drawEditorCanvas(); });
+    cv.addEventListener('pointerup', () => { drag = null; });
+  }
 });
-
-
