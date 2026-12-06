@@ -31,11 +31,27 @@ function getHeaders(extra = {}) {
   return h;
 }
 
-async function sbFetch(path, options = {}) {
+async function refreshSession() {
+  if (!session || !session.refresh_token) return false;
+  const res = await fetch(`${URL_BASE}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: { 'apikey': API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: session.refresh_token })
+  });
+  if (!res.ok) return false;
+  session = await res.json();
+  localStorage.setItem('bs_session', JSON.stringify(session));
+  return true;
+}
+
+async function sbFetch(path, options = {}, retry = true) {
   const res = await fetch(`${URL_BASE}${path}`, {
     ...options,
     headers: getHeaders(options.headers || {})
   });
+  if (res.status === 401 && retry && await refreshSession()) {
+    return sbFetch(path, options, false);
+  }
   if (!res.ok) {
     const txt = await res.text();
     let msg = txt;
@@ -45,8 +61,7 @@ async function sbFetch(path, options = {}) {
   const ct = res.headers.get('content-type') || '';
   return ct.includes('application/json') ? res.json() : res.text();
 }
-
-async function getSignedUrl(path) {
+  async function getSignedUrl(path) {
   if (!path) return '';
   const res = await sbFetch(`/storage/v1/object/sign/${BUCKET}/${path}`, {
     method: 'POST',
@@ -72,6 +87,7 @@ async function deleteBlob(path) {
     headers: getHeaders()
   });
 }
+
 async function loadDesigns() {
   showErr('app-error', '');
   try {
@@ -91,11 +107,7 @@ function renderDesigns() {
   const st = $('status-filter').value;
   const sort = $('sort-select').value;
 
-  let list = designs.filter((d) => {
-    const matchName = d.name.toLowerCase().includes(q);
-    const matchSt = st === 'all' || d.status === st;
-    return matchName && matchSt;
-  });
+  let list = designs.filter((d) => d.name.toLowerCase().includes(q) && (st === 'all' || d.status === st));
   if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
   if (sort === 'stock') list.sort((a, b) => (b.stock_quantity || 0) - (a.stock_quantity || 0));
 
@@ -108,19 +120,14 @@ function renderDesigns() {
         <div class="thumb"><img src="${d._thumbUrl || ''}" alt="" /></div>
         <div style="font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.name}</div>
         <span class="st ${isPr ? 'st-printed' : ''}">${lbl}</span>
-        <div class="meta">
-          <span>Склад: <b>${d.stock_quantity || 0}</b></span>
-          <span>Всего: ${d.printed_total || 0}</span>
-        </div>
+        <div class="meta"><span>Склад: <b>${d.stock_quantity || 0}</b></span><span>Всего: ${d.printed_total || 0}</span></div>
       </div>`;
   }).join('');
 }
-
-async function handleCreateDesign(e) {
 async function handleCreateDesign(e) {
   e.preventDefault();
   showErr('upload-error', '');
-  const files = Array.from($('design-file').files || []).slice(0, 10);
+  const files = Array.from($('design-file').files || new Array()).slice(0, 10);
   if (!files.length) return;
 
   const btn = $('save-design-btn');
@@ -135,27 +142,20 @@ async function handleCreateDesign(e) {
       const origPath = `${uid}/orig_${Date.now()}_${i}.${ext}`;
       await uploadBlob(origPath, file, file.type || 'image/png');
 
-      const fallbackName = file.name.replace(/\.[^.]+$/, '');
-      const name = (files.length === 1 && $('design-name').value.trim()) ? $('design-name').value.trim() : fallbackName;
-
+      const fallback = file.name.replace(/\.[^.]+$/, '');
+      const name = (files.length === 1 && $('design-name').value.trim()) ? $('design-name').value.trim() : fallback;
       const created = await sbFetch('/rest/v1/designs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
         body: JSON.stringify({
-          user_id: uid,
-          name,
-          description: $('design-desc').value.trim() || null,
-          original_path: origPath,
-          status: 'not_printed',
-          printed_total: 0,
-          stock_quantity: 0,
+          user_id: uid, name, description: $('design-desc').value.trim() || null,
+          original_path: origPath, status: 'not_printed', printed_total: 0, stock_quantity: 0,
           composition: { scale: 1, x: 0, y: 0, upscale: 2 }
         })
       });
       const item = Array.isArray(created) ? created.at(0) : created;
       if (item && item.id) lastId = item.id;
     }
-
     $('add-modal').classList.add('hidden');
     $('add-design-form').reset();
     $('preview-wrap').classList.add('hidden');
@@ -169,17 +169,15 @@ async function handleCreateDesign(e) {
   }
 }
 
-  async function openEditor(designId) {
+async function openEditor(designId) {
   activeDesign = designs.find((d) => d.id === designId);
   if (!activeDesign) return;
   showErr('edit-error', '');
-
   const c = activeDesign.composition || {};
   editorState = { scale: c.scale || 1, x: c.x || 0, y: c.y || 0, upscale: c.upscale || 2, img: null };
 
   $('edit-title').textContent = activeDesign.name;
-      if ($('edit-name-input')) $('edit-name-input').value = activeDesign.name || '';
-    
+  if ($('edit-name-input')) $('edit-name-input').value = activeDesign.name || '';
   $('zoom-slider').value = editorState.scale;
   $('clear-cache-btn').classList.toggle('hidden', !activeDesign.preview_path);
   updateUpscaleBtn();
@@ -190,8 +188,7 @@ async function handleCreateDesign(e) {
   img.crossOrigin = 'anonymous';
   img.onload = () => { editorState.img = img; drawEditorCanvas(); };
   img.src = url;
-}
-
+  }
 function updateUpscaleBtn() {
   const btn = $('upscale-btn');
   btn.textContent = `✨ Апскейл ${editorState.upscale}x`;
@@ -220,7 +217,6 @@ function drawEditorCanvas() {
     ctx.drawImage(img, cx - (img.width * s) / 2 + editorState.x, cx - (img.height * s) / 2 + editorState.y, img.width * s, img.height * s);
     ctx.restore();
   }
-
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 1.5;
   ctx.setLineDash([5, 4]);
@@ -236,7 +232,6 @@ function drawEditorCanvas() {
   ctx.stroke();
 }
 
-async function saveEditorPreview() {
 async function saveEditorPreview() {
   if (!activeDesign || !editorState.img) return;
   showErr('edit-error', '');
@@ -256,16 +251,13 @@ async function saveEditorPreview() {
     ctx.fillRect(0, 0, outSize, outSize);
 
     const img = editorState.img;
-    const rOuter = $('editor-canvas').width * 0.46;
-    const ratio = outSize / (rOuter * 2);
+    const ratio = outSize / ($('editor-canvas').width * 0.92);
     const s = Math.max(outSize / img.width, outSize / img.height) * editorState.scale;
     ctx.drawImage(img, outSize / 2 - (img.width * s) / 2 + editorState.x * ratio, outSize / 2 - (img.height * s) / 2 + editorState.y * ratio, img.width * s, img.height * s);
 
     const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.95));
     const prevPath = `${session.user.id}/prev_${activeDesign.id}.jpg`;
-    if (activeDesign.preview_path && activeDesign.preview_path !== prevPath) {
-      await deleteBlob(activeDesign.preview_path);
-    }
+    if (activeDesign.preview_path && activeDesign.preview_path !== prevPath) await deleteBlob(activeDesign.preview_path);
     await uploadBlob(prevPath, blob, 'image/jpeg');
 
     const newName = ($('edit-name-input') && $('edit-name-input').value.trim()) || activeDesign.name;
@@ -273,8 +265,7 @@ async function saveEditorPreview() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: newName,
-        preview_path: prevPath,
+        name: newName, preview_path: prevPath,
         composition: { scale: editorState.scale, x: editorState.x, y: editorState.y, upscale: mult },
         updated_at: new Date().toISOString()
       })
@@ -289,7 +280,6 @@ async function saveEditorPreview() {
   }
 }
 
-
 async function clearPreviewCache() {
   if (!activeDesign || !activeDesign.preview_path) return;
   try {
@@ -301,41 +291,35 @@ async function clearPreviewCache() {
     });
     $('edit-modal').classList.add('hidden');
     await loadDesigns();
-  } catch (e) {
-    showErr('edit-error', e.message);
-  }
+  } catch (e) { showErr('edit-error', e.message); }
 }
 async function openPrintModal() {
   showErr('print-error', '');
   $('confirm-print-btn').classList.add('hidden');
   $('print-modal').classList.remove('hidden');
-
-  if (!profiles.length) {
-    profiles = await sbFetch('/rest/v1/print_profiles?select=*&order=created_at.asc');
+  try {
     if (!profiles.length) {
-      const def = await sbFetch('/rest/v1/print_profiles', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
-        body: JSON.stringify({
-          user_id: session.user.id,
-          name: 'A4 стандарт (44 мм, 4×5)',
-          page_width_mm: 210, page_height_mm: 297,
-          image_diameter_mm: 44, columns_count: 4, rows_count: 5,
-          horizontal_gap_mm: 5, vertical_gap_mm: 5
-        })
-      });
-            profiles = Array.isArray(def) ? def : new Array(def);
-
+      profiles = await sbFetch('/rest/v1/print_profiles?select=*&order=created_at.asc');
+      if (!profiles.length) {
+        const def = await sbFetch('/rest/v1/print_profiles', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify({
+            user_id: session.user.id, name: 'A4 стандарт (44 мм, 4×5)',
+            page_width_mm: 210, page_height_mm: 297, image_diameter_mm: 44,
+            columns_count: 4, rows_count: 5, horizontal_gap_mm: 5, vertical_gap_mm: 5
+          })
+        });
+        profiles = Array.isArray(def) ? def : new Array(def);
+      }
     }
-  }
-  $('profile-select').innerHTML = profiles.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
-  applyProfileToInputs();
+    $('profile-select').innerHTML = profiles.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
+    applyProfileToInputs();
+  } catch (e) { showErr('print-error', e.message); }
   renderPrintList();
 }
 
-function getCurrentProfile() {
-  return profiles.find((p) => p.id === $('profile-select').value) || profiles.at(0);
-}
+function getCurrentProfile() { return profiles.find((p) => p.id === $('profile-select').value) || profiles.at(0); }
 
 function applyProfileToInputs() {
   const p = getCurrentProfile();
@@ -349,67 +333,41 @@ function applyProfileToInputs() {
 }
 
 function updateSheetCounter() {
-  const cols = Number($('cfg-cols').value) || 4;
-  const rows = Number($('cfg-rows').value) || 5;
   const total = printQueue.reduce((s, item) => s + item.qty, 0);
   $('sheet-count').textContent = total;
-  $('sheet-cap').textContent = cols * rows;
+  $('sheet-cap').textContent = (Number($('cfg-cols').value) || 4) * (Number($('cfg-rows').value) || 5);
 }
 
 function changePrintQty(key, delta, meta = {}) {
   const idx = printQueue.findIndex((x) => x.key === key);
-  if (idx === -1 && delta > 0) {
-    printQueue.push({ key, designId: meta.designId || null, name: meta.name, url: meta.url, qty: delta });
-  } else if (idx !== -1) {
-    const item = printQueue.at(idx);
-    item.qty += delta;
-    if (item.qty <= 0) printQueue.splice(idx, 1);
+  if (idx === -1 && delta > 0) printQueue.push({ key, designId: meta.designId || null, name: meta.name, url: meta.url, qty: delta });
+  else if (idx !== -1) {
+    printQueue.at(idx).qty += delta;
+    if (printQueue.at(idx).qty <= 0) printQueue.splice(idx, 1);
   }
   updateSheetCounter();
   renderPrintList();
-}
-
-function renderPrintList() {
-  const box = $('print-items-list');
-  const tempItems = printQueue.filter((x) => !x.designId);
-  const dbList = designs.filter((d) => printFilter === 'all' || d.status === printFilter);
-
-  const tempHtml = tempItems.map((t) => `
-    <div class="print-row">
-      <span style="font-size:13px;">📎 ${t.name}</span>
-      <div class="qty-box">
-        <button type="button" class="qty-btn" onclick="changePrintQty('${t.key}', -1)">-</button>
-        <b style="min-width:20px; text-align:center;">${t.qty}</b>
-        <button type="button" class="qty-btn" onclick="changePrintQty('${t.key}', 1)">+</button>
-      </div>
-    </div>`).join('');
-
-  const dbHtml = dbList.map((d) => {
-    const found = printQueue.find((x) => x.key === d.id);
-    const q = found ? found.qty : 0;
-    return `
-      <div class="print-row">
-        <div style="display:flex; align-items:center; gap:8px; overflow:hidden;">
-          <img src="${d._thumbUrl || ''}" style="width:34px; height:34px; border-radius:50%; object-fit:cover;" />
-          <span style="font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.name}</span>
-        </div>
-        <div class="qty-box">
-          <button type="button" class="qty-btn" onclick="changePrintQty('${d.id}', -1)">-</button>
-          <b style="min-width:20px; text-align:center;">${q}</b>
-          <button type="button" class="qty-btn" onclick="addDbDesignToPrint('${d.id}')">+</button>
-        </div>
-      </div>`;
-  }).join('');
-
-  box.innerHTML = tempHtml + dbHtml;
 }
 
 function addDbDesignToPrint(id) {
   const d = designs.find((x) => x.id === id);
   if (d) changePrintQty(d.id, 1, { designId: d.id, name: d.name, url: d._thumbUrl });
 }
+
+function renderPrintList() {
+  const tempHtml = printQueue.filter((x) => !x.designId).map((t) => `
+    <div class="print-row"><span>📎 ${t.name}</span>
+      <div class="qty-box"><button type="button" class="qty-btn" onclick="changePrintQty('${t.key}', -1)">-</button><b>${t.qty}</b><button type="button" class="qty-btn" onclick="changePrintQty('${t.key}', 1)">+</button></div>
+    </div>`).join('');
+  const dbHtml = designs.filter((d) => printFilter === 'all' || d.status === printFilter).map((d) => {
+    const q = (printQueue.find((x) => x.key === d.id) || { qty: 0 }).qty;
+    return `<div class="print-row"><div style="display:flex;align-items:center;gap:8px;overflow:hidden;"><img src="${d._thumbUrl || ''}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;"/><span style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${d.name}</span></div>
+      <div class="qty-box"><button type="button" class="qty-btn" onclick="changePrintQty('${d.id}', -1)">-</button><b>${q}</b><button type="button" class="qty-btn" onclick="addDbDesignToPrint('${d.id}')">+</button></div></div>`;
+  }).join('');
+  $('print-items-list').innerHTML = tempHtml + dbHtml;
+}
 async function buildSheetCanvases() {
-  const slots = [];
+  const slots = new Array();
   for (const item of printQueue) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -418,44 +376,24 @@ async function buildSheetCanvases() {
   }
   if (!slots.length) throw new Error('Добавьте хотя бы один значок на лист');
 
-  const diam = Number($('cfg-diam').value) || 44;
-  const cols = Number($('cfg-cols').value) || 4;
-  const rows = Number($('cfg-rows').value) || 5;
-  const gapX = Number($('cfg-gapx').value) || 5;
-  const gapY = Number($('cfg-gapy').value) || 5;
-  const perPage = cols * rows;
+  const diam = Number($('cfg-diam').value) || 44, cols = Number($('cfg-cols').value) || 4, rows = Number($('cfg-rows').value) || 5;
+  const gapX = Number($('cfg-gapx').value) || 5, gapY = Number($('cfg-gapy').value) || 5, perPage = cols * rows;
+  const pxPerMm = 300 / 25.4, pageW = Math.round(210 * pxPerMm), pageH = Math.round(297 * pxPerMm);
+  const dPx = diam * pxPerMm, gxPx = gapX * pxPerMm, gyPx = gapY * pxPerMm;
+  const startX = (pageW - (cols * dPx + (cols - 1) * gxPx)) / 2, startY = (pageH - (rows * dPx + (rows - 1) * gyPx)) / 2;
 
-  const pxPerMm = 300 / 25.4;
-  const pageW = Math.round(210 * pxPerMm);
-  const pageH = Math.round(297 * pxPerMm);
-  const dPx = diam * pxPerMm;
-  const gxPx = gapX * pxPerMm;
-  const gyPx = gapY * pxPerMm;
-  const startX = (pageW - (cols * dPx + (cols - 1) * gxPx)) / 2;
-  const startY = (pageH - (rows * dPx + (rows - 1) * gyPx)) / 2;
-
-  const pages = [];
+  const pages = new Array();
   for (let p = 0; p < Math.ceil(slots.length / perPage); p++) {
     const cv = document.createElement('canvas');
-    cv.width = pageW;
-    cv.height = pageH;
+    cv.width = pageW; cv.height = pageH;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, pageW, pageH);
-
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, pageW, pageH);
     for (let i = 0; i < perPage; i++) {
       const img = slots.at(p * perPage + i);
       if (!img) break;
-      const r = Math.floor(i / cols);
-      const c = i % cols;
-      const cx = startX + c * (dPx + gxPx) + dPx / 2;
-      const cy = startY + r * (dPx + gyPx) + dPx / 2;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, dPx / 2, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(img, cx - dPx / 2, cy - dPx / 2, dPx, dPx);
-      ctx.restore();
+      const cx = startX + (i % cols) * (dPx + gxPx) + dPx / 2, cy = startY + Math.floor(i / cols) * (dPx + gyPx) + dPx / 2;
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, dPx / 2, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(img, cx - dPx / 2, cy - dPx / 2, dPx, dPx); ctx.restore();
     }
     pages.push(cv);
   }
@@ -463,10 +401,7 @@ async function buildSheetCanvases() {
 }
 
 function downloadBlob(blob, filename) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
 }
 
 async function exportSheet(mode) {
@@ -475,100 +410,54 @@ async function exportSheet(mode) {
     const pages = await buildSheetCanvases();
     const stamp = new Date().toISOString().slice(0, 10);
     if (mode === 'jpg') {
-      for (let i = 0; i < pages.length; i++) {
-        const blob = await new Promise((r) => pages.at(i).toBlob(r, 'image/jpeg', 0.96));
-        downloadBlob(blob, `buttons_A4_${stamp}_p${i + 1}.jpg`);
-      }
+      for (let i = 0; i < pages.length; i++) downloadBlob(await new Promise((r) => pages.at(i).toBlob(r, 'image/jpeg', 0.96)), `buttons_A4_${stamp}_p${i + 1}.jpg`);
     } else {
-      const pdfBlob = await buildA4PdfFromCanvases(pages);
-      downloadBlob(pdfBlob, `buttons_A4_${stamp}.pdf`);
+      const enc = new TextEncoder(), chunks = new Array(), xref = new Array();
+      let offset = 0;
+      const pushStr = (s) => { const b = enc.encode(s); chunks.push(b); offset += b.length; };
+      pushStr('%PDF-1.4\n');
+      xref.push(offset); pushStr('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
+      xref.push(offset); pushStr(`2 0 obj << /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${pages.length} >> endobj\n`);
+      for (let i = 0; i < pages.length; i++) {
+        const cv = pages.at(i), jpgBuf = new Uint8Array(await (await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.94))).arrayBuffer());
+        const pObj = 3 + i * 3, stream = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+        xref.push(offset); pushStr(`${pObj} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${pObj + 2} 0 R >> >> /Contents ${pObj + 1} 0 R >> endobj\n`);
+        xref.push(offset); pushStr(`${pObj + 1} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\n`);
+        xref.push(offset); pushStr(`${pObj + 2} 0 obj << /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgBuf.length} >> stream\n`);
+        chunks.push(jpgBuf); offset += jpgBuf.length; pushStr('\nendstream endobj\n');
+      }
+      const xrefPos = offset;
+      pushStr(`xref\n0 ${xref.length}\n0000000000 65535 f \n`);
+      for (let i = 1; i < xref.length; i++) pushStr(String(xref.at(i)).padStart(10, '0') + ' 00000 n \n');
+      pushStr(`trailer << /Size ${xref.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+      downloadBlob(new Blob(chunks, { type: 'application/pdf' }), `buttons_A4_${stamp}.pdf`);
     }
     $('confirm-print-btn').classList.remove('hidden');
-  } catch (e) {
-    showErr('print-error', e.message);
-  }
-}
-async function buildA4PdfFromCanvases(pages) {
-  const enc = new TextEncoder();
-  const chunks = [];
-  let offset = 0;
-  const pushStr = (s) => { const b = enc.encode(s); chunks.push(b); offset += b.length; };
-  const pushBin = (b) => { chunks.push(b); offset += b.length; };
-    const xref = new Array();
-  const objStart = () => { xref.push(offset); };
-
-  pushStr('%PDF-1.4\n');
-  objStart(); pushStr('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n');
-  const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
-  objStart(); pushStr(`2 0 obj << /Type /Pages /Kids [${kids}] /Count ${pages.length} >> endobj\n`);
-
-  for (let i = 0; i < pages.length; i++) {
-    const cv = pages.at(i);
-    const jpgBuf = new Uint8Array(await (await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.94))).arrayBuffer());
-    const pObj = 3 + i * 3;
-    const cObj = pObj + 1;
-    const iObj = pObj + 2;
-    const stream = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
-
-    objStart(); pushStr(`${pObj} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${iObj} 0 R >> >> /Contents ${cObj} 0 R >> endobj\n`);
-    objStart(); pushStr(`${cObj} 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj\n`);
-    objStart(); pushStr(`${iObj} 0 obj << /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgBuf.length} >> stream\n`);
-    pushBin(jpgBuf);
-    pushStr('\nendstream endobj\n');
-  }
-
-  const xrefPos = offset;
-  pushStr(`xref\n0 ${xref.length}\n0000000000 65535 f \n`);
-  for (let i = 1; i < xref.length; i++) pushStr(String(xref.at(i)).padStart(10, '0') + ' 00000 n \n');
-  pushStr(`trailer << /Size ${xref.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
-  return new Blob(chunks, { type: 'application/pdf' });
+  } catch (e) { showErr('print-error', e.message); }
 }
 
 async function confirmActualPrint() {
   const dbItems = printQueue.filter((x) => x.designId);
   if (!dbItems.length) { $('print-modal').classList.add('hidden'); return; }
-  const btn = $('confirm-print-btn');
-  btn.disabled = true;
+  const btn = $('confirm-print-btn'); btn.disabled = true;
   try {
     const prof = getCurrentProfile();
     const batch = await sbFetch('/rest/v1/print_batches', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
       body: JSON.stringify({ user_id: session.user.id, profile_id: prof ? prof.id : null, printed_at: new Date().toISOString() })
     });
     const batchId = (Array.isArray(batch) ? batch.at(0) : batch).id;
-
     for (const item of dbItems) {
       const d = designs.find((x) => x.id === item.designId);
-      await sbFetch('/rest/v1/print_batch_items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ batch_id: batchId, design_id: d.id, quantity: item.qty })
-      });
-      await sbFetch('/rest/v1/inventory_movements', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: session.user.id, design_id: d.id, movement_type: 'print', quantity: item.qty, note: 'Печать партии A4' })
-      });
-      await sbFetch(`/rest/v1/designs?id=eq.${d.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: 'printed',
-          printed_total: (d.printed_total || 0) + item.qty,
-          stock_quantity: (d.stock_quantity || 0) + item.qty
-        })
-      });
+      await sbFetch('/rest/v1/print_batch_items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batchId, design_id: d.id, quantity: item.qty }) });
+      await sbFetch('/rest/v1/inventory_movements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: session.user.id, design_id: d.id, movement_type: 'print', quantity: item.qty, note: 'Печать партии A4' }) });
+      await sbFetch(`/rest/v1/designs?id=eq.${d.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'printed', printed_total: (d.printed_total || 0) + item.qty, stock_quantity: (d.stock_quantity || 0) + item.qty }) });
     }
-    printQueue = [];
+    printQueue = new Array();
     $('print-modal').classList.add('hidden');
     await loadDesigns();
-  } catch (e) {
-    showErr('print-error', e.message);
-  } finally {
-    btn.disabled = false;
-  }
-  }
+  } catch (e) { showErr('print-error', e.message); } finally { btn.disabled = false; }
+}
 
 window.addEventListener('DOMContentLoaded', () => {
   const bind = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -577,23 +466,13 @@ window.addEventListener('DOMContentLoaded', () => {
     try { session = JSON.parse(saved); showScreen(true); loadDesigns(); }
     catch (_) { localStorage.removeItem('bs_session'); }
   }
-
   bind('login-form', 'submit', async (e) => {
-    e.preventDefault();
-    showErr('auth-error', '');
+    e.preventDefault(); showErr('auth-error', '');
     try {
-      const data = await sbFetch('/auth/v1/token?grant_type=password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value })
-      });
-      session = data;
-      localStorage.setItem('bs_session', JSON.stringify(data));
-      showScreen(true);
-      await loadDesigns();
+      const data = await sbFetch('/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+      session = data; localStorage.setItem('bs_session', JSON.stringify(data)); showScreen(true); await loadDesigns();
     } catch (err) { showErr('auth-error', err.message); }
   });
-
   bind('logout-btn', 'click', () => { session = null; localStorage.removeItem('bs_session'); showScreen(false); });
   bind('search-input', 'input', renderDesigns);
   bind('status-filter', 'change', renderDesigns);
@@ -602,15 +481,11 @@ window.addEventListener('DOMContentLoaded', () => {
   bind('close-add-modal', 'click', () => $('add-modal').classList.add('hidden'));
   bind('close-edit-modal', 'click', () => $('edit-modal').classList.add('hidden'));
   bind('add-design-form', 'submit', handleCreateDesign);
-
   bind('design-file', 'change', (e) => {
-    const f = e.target.files.item(0);
-    if (!f) return;
-    $('file-preview').src = URL.createObjectURL(f);
-    $('preview-wrap').classList.remove('hidden');
-    if (!$('design-name').value) $('design-name').value = f.name.replace(/\.[^.]+$/, '');
+    const f = e.target.files.item(0); if (!f) return;
+    $('file-preview').src = URL.createObjectURL(f); $('preview-wrap').classList.remove('hidden');
+    if (e.target.files.length === 1 && !$('design-name').value) $('design-name').value = f.name.replace(/\.[^.]+$/, '');
   });
-
   bind('zoom-slider', 'input', (e) => { editorState.scale = parseFloat(e.target.value); drawEditorCanvas(); });
   bind('center-btn', 'click', () => { editorState.x = 0; editorState.y = 0; drawEditorCanvas(); });
   bind('upscale-btn', 'click', () => { editorState.upscale = editorState.upscale === 1 ? 2 : (editorState.upscale === 2 ? 4 : 1); updateUpscaleBtn(); });
@@ -622,23 +497,23 @@ window.addEventListener('DOMContentLoaded', () => {
   bind('profile-select', 'change', applyProfileToInputs);
   bind('cfg-cols', 'input', updateSheetCounter);
   bind('cfg-rows', 'input', updateSheetCounter);
-  bind('gen-pdf-btn', 'click', () => exportSheet('pdf'));
-  bind('gen-jpg-btn', 'click', () => exportSheet('jpg'));
-  bind('confirm-print-btn', 'click', confirmActualPrint);
-
+  bind('save-profile-btn', 'click', async () => {
+    const p = getCurrentProfile(); if (!p) return;
+    await sbFetch(`/rest/v1/print_profiles?id=eq.${p.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image_diameter_mm: Number($('cfg-diam').value), columns_count: Number($('cfg-cols').value), rows_count: Number($('cfg-rows').value), horizontal_gap_mm: Number($('cfg-gapx').value), vertical_gap_mm: Number($('cfg-gapy').value) }) });
+    profiles = new Array(); await openPrintModal();
+  });
   bind('temp-print-file', 'change', (e) => {
-    for (const f of e.target.files) {
-      changePrintQty('tmp_' + Date.now() + Math.random(), 1, { name: f.name, url: URL.createObjectURL(f) });
-    }
+    for (const f of e.target.files) changePrintQty('tmp_' + Date.now() + Math.random(), 1, { name: f.name, url: URL.createObjectURL(f) });
     e.target.value = '';
   });
-
   document.querySelectorAll('[data-pfilter]').forEach((btn) => btn.addEventListener('click', () => {
     printFilter = btn.dataset.pfilter;
     document.querySelectorAll('[data-pfilter]').forEach((b) => b.classList.toggle('active', b === btn));
     renderPrintList();
   }));
-
+  bind('gen-pdf-btn', 'click', () => exportSheet('pdf'));
+  bind('gen-jpg-btn', 'click', () => exportSheet('jpg'));
+  bind('confirm-print-btn', 'click', confirmActualPrint);
   let drag = null;
   const cv = $('editor-canvas');
   if (cv) {
