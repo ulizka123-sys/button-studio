@@ -249,3 +249,27 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
                                                          
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+
+  // Перехват кнопки входа (по ID или тексту на кнопке)
+  if (btn.id === 'login-btn' || btn.textContent.includes('Войти')) {
+    e.preventDefault();
+    const emailInput = document.querySelector('input[type="email"]');
+    const passInput = document.querySelector('input[type="password"]');
+    if (!emailInput || !passInput) return alert('Не найдены поля email/пароль');
+
+    try {
+      btn.disabled = true;
+      await signIn(emailInput.value.trim(), passInput.value);
+      const authBox = $('auth-section') || $('login-screen') || emailInput.closest('form, div');
+      if (authBox) authBox.style.display = 'none';
+      await loadDesigns();
+    } catch (err) {
+      alert('Ошибка входа: ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+});
