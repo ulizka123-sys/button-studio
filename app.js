@@ -593,19 +593,56 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!$('design-name').value) $('design-name').value = f.name.replace(/\.[^.]+$/, '');
   });
 
-  $('zoom-slider').addEventListener('input', (e) => { editorState.scale = parseFloat(e.target.value); drawEditorCanvas(); });
-  $('center-btn').addEventListener('click', () => { editorState.x = 0; editorState.y = 0; drawEditorCanvas(); });
-  $('upscale-btn').addEventListener('click', () => { editorState.upscale = editorState.upscale === 1 ? 2 : (editorState.upscale === 2 ? 4 : 1); updateUpscaleBtn(); });
-  $('save-edit-btn').addEventListener('click', saveEditorPreview);
-  $('clear-cache-btn').addEventListener('click', clearPreviewCache);
+    const bind = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 
-  $('open-print-modal').addEventListener('click', openPrintModal);
-  $('close-print-modal').addEventListener('click', () => $('print-modal').classList.add('hidden'));
-  $('toggle-profile-cfg').addEventListener('click', () => $('profile-cfg-box').classList.toggle('hidden'));
-  $('profile-select').addEventListener('change', applyProfileToInputs);
-  ['cfg-cols', 'cfg-rows'].forEach((id) => $(id).addEventListener('input', updateSheetCounter));
+  bind('zoom-slider', 'input', (e) => { editorState.scale = parseFloat(e.target.value); drawEditorCanvas(); });
+  bind('center-btn', 'click', () => { editorState.x = 0; editorState.y = 0; drawEditorCanvas(); });
+  bind('upscale-btn', 'click', () => { editorState.upscale = editorState.upscale === 1 ? 2 : (editorState.upscale === 2 ? 4 : 1); updateUpscaleBtn(); });
+  bind('save-edit-btn', 'click', saveEditorPreview);
+  bind('clear-cache-btn', 'click', clearPreviewCache);
 
-  $('save-profile-btn').addEventListener('click', async () => {
+  bind('open-print-modal', 'click', openPrintModal);
+  bind('close-print-modal', 'click', () => $('print-modal').classList.add('hidden'));
+  bind('toggle-profile-cfg', 'click', () => $('profile-cfg-box').classList.toggle('hidden'));
+  bind('profile-select', 'change', applyProfileToInputs);
+  bind('cfg-cols', 'input', updateSheetCounter);
+  bind('cfg-rows', 'input', updateSheetCounter);
+
+  bind('save-profile-btn', 'click', async () => {
+    const p = getCurrentProfile();
+    if (!p) return;
+    await sbFetch(`/rest/v1/print_profiles?id=eq.${p.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image_diameter_mm: Number($('cfg-diam').value),
+        columns_count: Number($('cfg-cols').value),
+        rows_count: Number($('cfg-rows').value),
+        horizontal_gap_mm: Number($('cfg-gapx').value),
+        vertical_gap_mm: Number($('cfg-gapy').value)
+      })
+    });
+    profiles = [];
+    await openPrintModal();
+  });
+
+  bind('temp-print-file', 'change', (e) => {
+    for (const f of e.target.files) {
+      changePrintQty('tmp_' + Date.now() + Math.random(), 1, { name: f.name, url: URL.createObjectURL(f) });
+    }
+    e.target.value = '';
+  });
+
+  document.querySelectorAll('[data-pfilter]').forEach((btn) => btn.addEventListener('click', () => {
+    printFilter = btn.dataset.pfilter;
+    document.querySelectorAll('[data-pfilter]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderPrintList();
+  }));
+
+  bind('gen-pdf-btn', 'click', () => exportSheet('pdf'));
+  bind('gen-jpg-btn', 'click', () => exportSheet('jpg'));
+  bind('confirm-print-btn', 'click', confirmActualPrint);
+
     const p = getCurrentProfile();
     if (!p) return;
     await sbFetch(`/rest/v1/print_profiles?id=eq.${p.id}`, {
